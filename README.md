@@ -1,0 +1,56 @@
+# PlugRackModules
+
+Three simple VST3 modules for building transitions in PlugRack:
+- **Noise**: white, pink or brown noise, stereo or mono, with width
+- **SuperOsc**: saw/square supersaw with up to 16 voices, played by the track's MIDI
+- **MultiFilter**: Moog Ladder, Sallen-Key and State Variable filters
+
+Each module has one LFO with two targets. All three use PlugRack's look and also work on a normal REAPER track.
+
+## Noise
+| Control | What it does |
+|---|---|
+| Level, Pan | Volume (0–100 %, with a natural fade curve) and position |
+| Width | 0 % = mono, 100 % = fully stereo, 200 % = extra wide |
+| Channels | Stereo (independent left/right noise) or Mono |
+| Colour | White (bright), Pink (balanced), Brown (dark) |
+| Play | *Always*, or only while *MIDI notes* are held, using Attack and Release |
+
+LFO targets: Level, Pan, Width.
+
+## SuperOsc
+| Control | What it does |
+|---|---|
+| Saw / Sq | Blends from saw to square |
+| Pulse W. | Pulse width of the square |
+| Voices, Detune, Width | Supersaw: up to 16 detuned voices spread across the stereo field |
+| Pitch, Fine | Shift ±48 semitones and ±100 cents (great for risers) |
+| Level, Pan, Attack, Release, Glide | Output and envelope. Glide slides between notes |
+| Play | *MIDI* plays the notes and chords on the track (up to 8 at once). *Drone C3* plays on its own, no MIDI needed |
+| Quality | *High (4x)* or *Eco (2x)* |
+
+**Anti-aliasing:** the saw and square are band-limited (PolyBLEP) and generated at 4× the sample rate (2× in Eco), then filtered down with a steep half-band filter. Measured at 48 kHz, alias tones stay 74–80 dB below the harmonics in High, even at very high notes, so fast pitch rises stay clean.
+
+LFO targets: Pitch (±24 semitones at 100 %), Level, Pan, Blend, Pulse width, Detune, Width.
+
+## MultiFilter
+| Control | What it does |
+|---|---|
+| Type | Moog Ladder (24 dB), Sallen-Key (12 dB, MS-20 style), State Variable (12 dB) |
+| Mode | Low-pass, High-pass, Band-pass |
+| Frequency, Resonance | Cutoff and peak |
+| Drive | Up to 24 dB of soft saturation going in |
+| Mix | Dry/wet, phase-aligned |
+
+It runs at 2× internally with linear-phase filters, so drive and resonance stay clean. Latency is reported to REAPER.
+
+LFO targets: Frequency (±5 octaves at 100 %), Resonance, Drive, Mix.
+
+## LFO (all modules)
+Shapes: sine, triangle, saw up, saw down, square, random steps, smooth random. **Synced** mode follows REAPER's tempo (4 bars to 1/32, with dotted and triplet values) and locks to the song position while playing, so wobbles land on the grid. **Free** mode runs in Hz. Two targets, each with its own amount (−100 to +100 %). The small preview shows where the LFO is.
+
+## With PlugRack
+In PlugRack, **Templates → Transition** loads Noise, SuperOsc, Noise 2 and SuperOsc 2 into a MultiFilter, and cascades their Level from the Master knob, a quarter note apart.
+
+## Build
+GitHub Actions builds the three Windows VST3s on every push: **Actions → latest run → PlugRackModules-VST3-Windows**. Copy `Noise.vst3`, `SuperOsc.vst3` and `MultiFilter.vst3` to `C:\Program Files\Common Files\VST3`. Each build on `main` is also published as the **latest** release for PluginUpdater.
