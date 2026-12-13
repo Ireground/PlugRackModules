@@ -12,6 +12,23 @@ namespace Filters
     inline float sat (float x) { return std::tanh (x); }
 
     //==========================================================================
+    // Anti-aliased tanh (first-order antiderivative method): the drive stage. Instead of tanh(x) it uses the
+    // average of tanh over the step between samples, which removes most of the harmonics that would fold back.
+    struct AdaaTanh
+    {
+        double xp = 0.0, Fp = 0.0;
+        static double F (double x) { const double a = std::fabs (x); return a + std::log1p (std::exp (-2.0 * a)) - 0.6931471805599453; }
+        float run (float in)
+        {
+            const double x = in, Fx = F (x), d = x - xp;
+            const double y = std::fabs (d) > 1.0e-5 ? (Fx - Fp) / d : std::tanh (0.5 * (x + xp));
+            xp = x; Fp = Fx;
+            return (float) y;
+        }
+        void follow (float in) { xp = in; Fp = F (in); }   // keeps the state current while drive is off
+    };
+
+    //==========================================================================
     struct OnePole   // TPT one-pole
     {
         float s = 0.0f;
@@ -184,6 +201,7 @@ namespace Filters
         Svf svf, svf2;
         OnePole one, one2;
         Diode diode;
+        AdaaTanh drive;
 
         void reset() { *this = {}; }
 

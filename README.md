@@ -43,7 +43,7 @@ LFO targets: Pitch (±24 semitones at 100 %), Level, Pan, Blend, Pulse width, De
 | Drive | Up to 24 dB of soft saturation going in |
 | Mix | Dry/wet, phase-aligned |
 
-It runs at 4× internally with linear-phase filters. Measured at 48 kHz with 95 % resonance and 18 dB of drive, alias tones sit about 98 dB below the harmonics, so even screaming sweeps stay clean. Latency (61 samples at 48 kHz) is reported to REAPER.
+It runs at 8× internally with linear-phase filters, and the drive stage uses anti-aliased saturation (the antiderivative method), so it doesn't create the harmonics that would fold back. Tested at 44.1 kHz with a 5 kHz tone, 24 dB of drive and 70 % resonance: the aliases that showed up at 1.4, 8.6 and 11.4 kHz went from −38 dB to below −120 dB, and nothing anywhere in the spectrum comes within 98 dB of the tone. Below 0 dBFS with Drive at 0, the State Variable adds no distortion at all. The other types keep a touch of analog-style saturation by design. Latency (65 samples) is reported to REAPER. CPU is about 9 % of one core.
 
 LFO targets: Frequency (±5 octaves at 100 %), Resonance, Drive, Mix.
 

@@ -5,7 +5,7 @@
 using namespace juce;
 
 // Moog Ladder, Sallen-Key (Korg-35 style), State Variable, Acid (diode ladder, 303-style) and Scream (MS-20 style,
-// self-oscillating), each at 6, 12 or 24 dB. Runs at 4x with linear-phase filters so screaming resonance and drive
+// self-oscillating), each at 6, 12 or 24 dB. Runs at 8x with linear-phase filters and an anti-aliased drive stage so screaming resonance and drive
 // stay clean, and Mix stays phase-aligned.
 class MultiFilterProcessor : public ModuleProcessor
 {
@@ -46,7 +46,7 @@ public:
     {
         fs = sr;
         lfo.prepare (sr);
-        os = std::make_unique<dsp::Oversampling<float>> (2, 2, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);   // 4x
+        os = std::make_unique<dsp::Oversampling<float>> (2, 3, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);   // 8x
         os->initProcessing ((size_t) block);
         latency = roundToInt (os->getLatencyInSamples());
         setLatencySamples (latency);
@@ -133,7 +133,8 @@ public:
                     for (int k = osStart + i; k < osStart + end; ++k)
                     {
                         float x = d[k];
-                        if (sDrive > 0.05f) x = std::tanh (x * dg) * comp * 1.2f;
+                        if (sDrive > 0.05f) x = f.drive.run (x * dg) * comp * 1.2f;   // anti-aliased saturation
+                        else f.drive.follow (x);
                         d[k] = f.process (x, type, mode, slope, g, sRes, diode, hpCoeff);
                     }
                 }
