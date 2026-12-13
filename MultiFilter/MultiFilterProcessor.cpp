@@ -122,7 +122,7 @@ public:
                 sDrive += (drive - sDrive) * 0.06f;
                 const double fc = jmin (std::pow (2.0, (double) sFreq), osRate * 0.45);
                 const float g = (float) std::tan (MathConstants<double>::pi * fc / osRate);
-                if (type == Filters::acid) diode.set (Filters::acidA ((float) fc, osRate), Filters::acidK ((float) fc, sRes));
+                if (type == Filters::acid) { const float a = Filters::acidA ((float) fc, osRate); diode.set (a, Filters::acidK ((float) fc, sRes, a)); }
                 const float dg = Decibels::decibelsToGain (sDrive);
                 const float comp = 1.0f / std::sqrt (dg);
                 const int end = jmin (osLen, i + 8);

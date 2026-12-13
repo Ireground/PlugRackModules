@@ -161,12 +161,25 @@ namespace Filters
         }
     };
 
-    // resonance amount for the diode ladder: follows the cutoff so 100 % just starts to self-oscillate everywhere
-    inline float acidK (float fc, float res)
+    // resonance amount for the diode ladder: 100 % sits just past the point where it starts to self-oscillate.
+    // That point depends on the cutoff relative to the (oversampled) rate, measured for a = tan(pi * fc * 0.71 / fs),
+    // so Acid behaves the same with oversampling off, 2x, 4x or 8x.
+    inline float acidK (float fc, float res, float a)
     {
-        const float r = std::pow (std::max (0.0f, res), 0.7f);
-        const float thr = fc < 1000.0f ? 19.1f * std::pow (fc / 1000.0f, -0.21f) : 19.1f * std::pow (fc / 1000.0f, -0.13f);
-        return r * thr * 1.03f;
+        static const float as[]  = { 0.02f, 0.05f, 0.1f, 0.2f, 0.3f, 0.5f, 0.8f, 1.2f, 2.0f, 3.0f, 5.0f };
+        static const float thr[] = { 22.2f, 17.6f, 15.1f, 12.5f, 10.7f, 8.4f, 6.3f, 4.8f, 3.2f, 2.25f, 1.41f };
+        float t;
+        if (a <= as[0])
+            t = std::max (thr[0], 19.1f * std::pow (std::max (fc, 20.0f) / 1000.0f, -0.21f));   // low cutoffs: the feedback high-pass takes over
+        else if (a >= as[10]) t = thr[10];
+        else
+        {
+            int i = 0;
+            while (a > as[i + 1]) ++i;
+            const float u = (std::log (a) - std::log (as[i])) / (std::log (as[i + 1]) - std::log (as[i]));
+            t = thr[i] + (thr[i + 1] - thr[i]) * u;
+        }
+        return std::pow (std::max (0.0f, res), 0.7f) * t * 1.03f;
     }
     inline float acidA (float fc, double fsOs) { return (float) std::tan (3.14159265358979 * std::min ((double) fc * 0.71, fsOs * 0.45) / fsOs); }
     constexpr float acidFeedbackHpHz = 100.0f;
