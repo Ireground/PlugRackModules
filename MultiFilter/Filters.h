@@ -230,7 +230,9 @@ namespace Filters
                 default: y = x;
             }
             if (! std::isfinite (y)) { reset(); y = 0.0f; }
-            return 2.0f * sat (y * 0.5f);   // safety ceiling: untouched at normal levels, rounds off wild peaks
+            // safety ceiling: perfectly linear below 0 dBFS, only rounds off peaks above it (max +6 dB)
+            const float ay = std::fabs (y);
+            return ay <= 1.0f ? y : std::copysign (1.0f + sat (ay - 1.0f), y);
         }
     };
 }
