@@ -1,10 +1,12 @@
 #include "../Shared/ModuleBase.h"
 #include <juce_dsp/juce_dsp.h>
+#include "Filters.h"
 
 using namespace juce;
 
-// Moog Ladder (24 dB, zero-delay feedback), Sallen-Key (12 dB, Korg-35 style) and State Variable (12 dB).
-// Runs at 2x with linear-phase filters so drive and resonance stay clean, and Mix stays phase-aligned.
+// Moog Ladder, Sallen-Key (Korg-35 style), State Variable, Acid (diode ladder, 303-style) and Scream (MS-20 style,
+// self-oscillating), each at 6, 12 or 24 dB. Runs at 4x with linear-phase filters so screaming resonance and drive
+// stay clean, and Mix stays phase-aligned.
 class MultiFilterProcessor : public ModuleProcessor
 {
 public:
@@ -14,7 +16,8 @@ public:
     {
         AudioProcessorValueTreeState::ParameterLayout l;
         auto pct = [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; };
-        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "type", 1 }, "Filter Type", StringArray { "Moog Ladder", "Sallen-Key", "State Variable" }, 2));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "type", 1 }, "Filter Type", StringArray { "Moog Ladder", "Sallen-Key", "State Variable", "Acid", "Scream" }, 2));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "slope", 1 }, "Slope", StringArray { "6 dB", "12 dB", "24 dB" }, 2));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Low-pass", "High-pass", "Band-pass" }, 0));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "freq", 1 }, "Frequency", NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f,
                                                       AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
@@ -31,11 +34,11 @@ public:
 
     MultiFilterProcessor() : ModuleProcessor ("MultiFilter", Colour (0xffd8e35a), false, layout()) {}
 
-    String subtitle() const override { return "PlugRack module  |  Moog Ladder, Sallen-Key, State Variable"; }
+    String subtitle() const override { return "PlugRack module  |  Moog, Sallen-Key, State Variable, Acid, Scream"; }
 
     std::vector<Section> uiSections() const override
     {
-        return { { "Filter", { { "type", "Type", Ctl::combo }, { "mode", "Mode", Ctl::combo }, { "freq", "Frequency" },
+        return { { "Filter", { { "type", "Type", Ctl::combo }, { "mode", "Mode", Ctl::combo }, { "slope", "Slope", Ctl::combo }, { "freq", "Frequency" },
                                { "res", "Resonance" }, { "drive", "Drive" }, { "mix", "Mix" } } } };
     }
 
@@ -43,7 +46,7 @@ public:
     {
         fs = sr;
         lfo.prepare (sr);
-        os = std::make_unique<dsp::Oversampling<float>> (2, 1, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+        os = std::make_unique<dsp::Oversampling<float>> (2, 2, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);   // 4x
         os->initProcessing ((size_t) block);
         latency = roundToInt (os->getLatencyInSamples());
         setLatencySamples (latency);
@@ -51,7 +54,7 @@ public:
         dryDelay.setSize (2, latency + block + 8);
         dryDelay.clear();
         dryPos = 0;
-        for (auto& f : ch) f = {};
+        for (auto& f : ch) f.reset();
         sFreq = std::log2 (param ("freq"));
         sRes = param ("res"); sDrive = param ("drive"); sMix = param ("mix");
         mixPerChunk.reserve ((size_t) (block / 32 + 4));
@@ -86,11 +89,13 @@ public:
 
         const int type = (int) std::round (param ("type"));
         const int mode = (int) std::round (param ("mode"));
+        const int slope = (int) std::round (param ("slope"));
 
         dsp::AudioBlock<float> block (buf);
         auto up = os->processSamplesUp (block);
-        const int factor = 2;
+        const int factor = (int) os->getOversamplingFactor();
         const double osRate = fs * factor;
+        const float hpCoeff = (float) (1.0 - std::exp (-MathConstants<double>::twoPi * Filters::acidFeedbackHpHz / osRate));
         auto* L = up.getChannelPointer (0);
         auto* R = up.getChannelPointer (1);
 
@@ -117,6 +122,7 @@ public:
                 sDrive += (drive - sDrive) * 0.06f;
                 const double fc = jmin (std::pow (2.0, (double) sFreq), osRate * 0.45);
                 const float g = (float) std::tan (MathConstants<double>::pi * fc / osRate);
+                if (type == Filters::acid) diode.set (Filters::acidA ((float) fc, osRate), Filters::acidK ((float) fc, sRes));
                 const float dg = Decibels::decibelsToGain (sDrive);
                 const float comp = 1.0f / std::sqrt (dg);
                 const int end = jmin (osLen, i + 8);
@@ -128,7 +134,7 @@ public:
                     {
                         float x = d[k];
                         if (sDrive > 0.05f) x = std::tanh (x * dg) * comp * 1.2f;
-                        d[k] = f.process (x, type, mode, g, sRes);
+                        d[k] = f.process (x, type, mode, slope, g, sRes, diode, hpCoeff);
                     }
                 }
             }
@@ -154,100 +160,13 @@ public:
 
 private:
 
-    struct Channel
-    {
-        // ladder
-        float s[4] {};
-        // sallen-key (korg-35 style)
-        float z1 = 0, z2 = 0, z3 = 0;
-        // svf
-        float ic1 = 0, ic2 = 0;
-
-        float process (float x, int type, int mode, float g, float res)
-        {
-            float y = 0.0f;
-            if (type == 0) y = ladder (x, mode, g, res);
-            else if (type == 1) y = sallenKey (x, mode, g, res);
-            else y = svf (x, mode, g, res);
-            if (! std::isfinite (y)) { *this = {}; y = 0.0f; }
-            return y;
-        }
-
-        float ladder (float x, int mode, float g, float res)
-        {
-            const float G = g / (1.0f + g), b = 1.0f / (1.0f + g);
-            const float k = res * 3.98f;
-            const float sigma = G * G * G * b * s[0] + G * G * b * s[1] + G * b * s[2] + b * s[3];
-            float u = (x - k * sigma) / (1.0f + k * G * G * G * G);
-            u = std::tanh (u);
-            float y[5]; y[0] = u;
-            for (int i = 0; i < 4; ++i)
-            {
-                const float v = (y[i] - s[i]) * G;
-                y[i + 1] = v + s[i];
-                s[i] = y[i + 1] + v;
-            }
-            const float gainComp = 1.0f + k * 0.85f;   // keeps the level steady as resonance goes up
-            switch (mode)
-            {
-                case 1:  return (y[0] - 4 * y[1] + 6 * y[2] - 4 * y[3] + y[4]);
-                case 2:  return 4.0f * (y[2] - 2 * y[3] + y[4]) * (1.0f + k * 0.2f);
-                default: return y[4] * gainComp;
-            }
-        }
-
-        float sallenKey (float x, int mode, float g, float res)
-        {
-            // Korg-35 (MS-20) low-pass core; high-pass and band-pass are taken from it
-            const float G = g / (1.0f + g);
-            const float K = 0.01f + res * 1.94f;
-            const float lpf2Beta = (K - K * G) / (1.0f + g);
-            const float hpf1Beta = -1.0f / (1.0f + g);
-            const float alpha0 = 1.0f / (1.0f - K * G + K * G * G);
-
-            // LPF1
-            float v = (x - z1) * G; const float y1 = v + z1; z1 = y1 + v;
-            const float s35 = hpf1Beta * z3 + lpf2Beta * z2;
-            float u = alpha0 * (y1 + s35);
-            u = std::tanh (u * 1.2f) / 1.2f;
-            // LPF2
-            v = (u - z2) * G; const float lp2 = v + z2; z2 = lp2 + v;
-            const float y = K * lp2;
-            // HPF1 in the feedback path
-            v = (y - z3) * G; const float lp3 = v + z3; z3 = lp3 + v;
-            const float lp = y / K;
-            switch (mode)
-            {
-                case 1:  return (x - lp) * 0.9f;
-                case 2:  return (y1 - lp) * 1.6f;   // what the first stage passes minus the resonant low-pass
-                default: return lp;
-            }
-        }
-
-        float svf (float x, int mode, float g, float res)
-        {
-            const float k = 2.0f - 1.98f * res;
-            const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-            const float v3 = x - ic2;
-            const float v1 = a1 * ic1 + a2 * v3;
-            const float v2 = ic2 + a2 * ic1 + a3 * v3;
-            ic1 = 2.0f * v1 - ic1;
-            ic2 = 2.0f * v2 - ic2;
-            switch (mode)
-            {
-                case 1:  return x - k * v1 - v2;
-                case 2:  return v1 * k;    // unity gain at the centre
-                default: return v2;
-            }
-        }
-    };
-
     double fs = 48000.0;
     std::unique_ptr<dsp::Oversampling<float>> os;
     int latency = 0;
     AudioBuffer<float> dry, dryDelay;
     int dryPos = 0;
-    std::array<Channel, 2> ch;
+    std::array<Filters::Channel, 2> ch;
+    Filters::DiodeCoeffs diode;
     float sFreq = 10.0f, sRes = 0.3f, sDrive = 0.0f, sMix = 1.0f;
     std::vector<float> mixPerChunk, mixCurve;
 };

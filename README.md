@@ -3,7 +3,7 @@
 Three simple VST3 modules for building transitions in PlugRack:
 - **Noise**: white, pink or brown noise, stereo or mono, with width
 - **SuperOsc**: saw/square supersaw with up to 16 voices, played by the track's MIDI
-- **MultiFilter**: Moog Ladder, Sallen-Key and State Variable filters
+- **MultiFilter**: Moog Ladder, Sallen-Key, State Variable, Acid (303-style) and Scream (MS-20-style) filters at 6, 12 or 24 dB
 
 Each module has one LFO with two targets. All three use PlugRack's look and also work on a normal REAPER track.
 
@@ -36,13 +36,14 @@ LFO targets: Pitch (±24 semitones at 100 %), Level, Pan, Blend, Pulse width, De
 ## MultiFilter
 | Control | What it does |
 |---|---|
-| Type | Moog Ladder (24 dB), Sallen-Key (12 dB, MS-20 style), State Variable (12 dB) |
-| Mode | Low-pass, High-pass, Band-pass |
-| Frequency, Resonance | Cutoff and peak |
+| Type | **Moog Ladder**: warm, fat, just starts to sing at 100 % resonance. **Sallen-Key**: smooth, Korg-35 style. **State Variable**: clean and precise. **Acid**: a diode ladder like the 303's. Squelchy, thins out at low cutoffs, and screams as you push resonance and cutoff up. **Scream**: MS-20 style, self-oscillates and howls at high resonance. |
+| Mode | Low-pass, High-pass, Band-pass. Acid is a low-pass by nature: its high-pass uses the ladder's high-pass |
+| Slope | 6, 12 or 24 dB per octave, for every type. A 6 dB filter can't resonate, so Resonance does little there |
+| Frequency, Resonance | Cutoff and peak. On Acid the peak follows the Frequency knob, so sweeps track exactly |
 | Drive | Up to 24 dB of soft saturation going in |
 | Mix | Dry/wet, phase-aligned |
 
-It runs at 2× internally with linear-phase filters, so drive and resonance stay clean. Latency is reported to REAPER.
+It runs at 4× internally with linear-phase filters. Measured at 48 kHz with 95 % resonance and 18 dB of drive, alias tones sit about 98 dB below the harmonics, so even screaming sweeps stay clean. Latency (61 samples at 48 kHz) is reported to REAPER.
 
 LFO targets: Frequency (±5 octaves at 100 %), Resonance, Drive, Mix.
 
