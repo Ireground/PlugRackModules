@@ -263,8 +263,10 @@ private:
             g.setColour (accent);
             g.fillRect (0, ModuleEditor::headerH - 2, getWidth(), 2);
             g.setFont (uiFont (19.0f, true));
-            g.drawText (p.moduleName, ModuleEditor::pad, 0, 260, ModuleEditor::headerH - 2, juce::Justification::centredLeft);
+            g.drawText (p.moduleName, ModuleEditor::pad, 4, 260, 23, juce::Justification::centredLeft);
             g.setColour (Pal::dim);
+            g.setFont (uiFont (10.5f));
+            g.drawText ("v" JucePlugin_VersionString, ModuleEditor::pad + 1, 27, 100, 13, juce::Justification::centredLeft);
             g.setFont (uiFont (11.5f));
             g.drawText (p.subtitle(), getWidth() / 2 - 40, 0, getWidth() / 2 - 36 - ModuleEditor::pad, ModuleEditor::headerH - 2,
                         juce::Justification::centredRight);
