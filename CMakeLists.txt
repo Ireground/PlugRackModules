@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(PlugRackModules VERSION 1.0.0)
+project(PlugRackModules VERSION 1.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,10 +47,10 @@ function(add_module target name code midi)
 endfunction()
 
 add_module(Noise "Noise" PrNz TRUE)
-target_sources(Noise PRIVATE Noise/NoiseProcessor.cpp)
+target_sources(Noise PRIVATE Noise/NoiseProcessor.cpp Shared/ThemePanel.cpp)
 
 add_module(SuperOsc "SuperOsc" PrSo TRUE)
-target_sources(SuperOsc PRIVATE SuperOsc/SuperOscProcessor.cpp)
+target_sources(SuperOsc PRIVATE SuperOsc/SuperOscProcessor.cpp Shared/ThemePanel.cpp)
 
 add_module(MultiFilter "MultiFilter" PrMf FALSE)
-target_sources(MultiFilter PRIVATE MultiFilter/MultiFilterProcessor.cpp)
+target_sources(MultiFilter PRIVATE MultiFilter/MultiFilterProcessor.cpp Shared/ThemePanel.cpp)

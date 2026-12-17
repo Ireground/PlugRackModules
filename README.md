@@ -7,6 +7,9 @@ Three simple VST3 modules for building transitions in PlugRack:
 
 Each module has one LFO with two targets. All three use PlugRack's look and also work on a normal REAPER track.
 
+## Skins
+**Theme** (top right) switches between Grid (PlugRack's look), Midnight, Silver, Graphite and Simple, with brightness, accent colour, background tint and tint strength for each skin. The choice is shared with the other Ireground plugins. Picking Grid here or in PlugRack switches both.
+
 ## Noise
 | Control | What it does |
 |---|---|
@@ -43,7 +46,7 @@ LFO targets: Pitch (±24 semitones at 100 %), Level, Pan, Blend, Pulse width, De
 | Drive | Up to 24 dB of soft saturation going in |
 | Mix | Dry/wet, phase-aligned |
 
-It runs at 8× internally with linear-phase filters, and the drive stage uses anti-aliased saturation (the antiderivative method), so it doesn't create the harmonics that would fold back. Tested at 44.1 kHz with a 5 kHz tone, 24 dB of drive and 70 % resonance: the aliases that showed up at 1.4, 8.6 and 11.4 kHz went from −38 dB to below −120 dB, and nothing anywhere in the spectrum comes within 98 dB of the tone. Below 0 dBFS with Drive at 0, the State Variable adds no distortion at all. The other types keep a touch of analog-style saturation by design. Latency (65 samples) is reported to REAPER. CPU is about 9 % of one core.
+It runs at 8× internally with linear-phase filters, and the drive stage uses anti-aliased saturation (the antiderivative method), so it doesn't create the harmonics that would fold back. Tested at 44.1 kHz with a 5 kHz tone, 24 dB of drive and 70 % resonance: the aliases that showed up at 1.4, 8.6 and 11.4 kHz went from −38 dB to below −120 dB, and nothing anywhere in the spectrum comes within 98 dB of the tone. Below 0 dBFS with Drive at 0, the State Variable adds no distortion at all. In the other types the resonance is held in check by turning it down a little when it rings loudly, not by clipping it, so noise stays smooth at high resonance. Filter knobs glide over about 15 ms, so sweeps from macros or automation don't crackle. Latency (65 samples) is reported to REAPER. CPU is about 9 % of one core.
 
 LFO targets: Frequency (±5 octaves at 100 %), Resonance, Drive, Mix.
 

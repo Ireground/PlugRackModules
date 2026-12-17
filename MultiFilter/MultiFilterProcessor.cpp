@@ -55,6 +55,7 @@ public:
         dryDelay.clear();
         dryPos = 0;
         for (auto& f : ch) f.reset();
+        gliding = false;
         sFreq = std::log2 (param ("freq"));
         sRes = param ("res"); sDrive = param ("drive"); sMix = param ("mix");
         mixPerChunk.reserve ((size_t) (block / 32 + 4));
@@ -96,6 +97,7 @@ public:
         const int factor = (int) os->getOversamplingFactor();
         const double osRate = fs * factor;
         const float hpCoeff = (float) (1.0 - std::exp (-MathConstants<double>::twoPi * Filters::acidFeedbackHpHz / osRate));
+        const float slow = (float) (1.0 - std::exp (-1.0 / (0.004 * osRate)));
         auto* L = up.getChannelPointer (0);
         auto* R = up.getChannelPointer (1);
 
@@ -107,10 +109,15 @@ public:
             const int len = jmin (chunk, n - start);
             const float lv = lfo.advance (len);
             lfo.lastValue = lv;
-            const float freqOct = jlimit (std::log2 (20.0f), std::log2 (20000.0f), std::log2 (param ("freq")) + lfo.amountFor (1, lv) * 5.0f);
-            const float res = jlimit (0.0f, 1.0f, param ("res") + lfo.amountFor (2, lv));
-            const float drive = jlimit (0.0f, 24.0f, param ("drive") + lfo.amountFor (3, lv) * 24.0f);
-            const float mix = jlimit (0.0f, 1.0f, param ("mix") + lfo.amountFor (4, lv));
+            // filter knobs arrive in steps (mouse, macro, automation): glide over about 15 ms, or a sweep sounds grainy
+            const std::array<float, 4> knobs { std::log2 (param ("freq")), param ("res"), param ("drive"), param ("mix") };
+            if (! gliding) { hand = knobs; gliding = true; }
+            const float k15 = 1.0f - std::exp (-(float) len / (0.015f * (float) fs));
+            for (size_t k = 0; k < 4; ++k) hand[k] += (knobs[k] - hand[k]) * k15;
+            const float freqOct = jlimit (std::log2 (20.0f), std::log2 (20000.0f), hand[0] + lfo.amountFor (1, lv) * 5.0f);
+            const float res = jlimit (0.0f, 1.0f, hand[1] + lfo.amountFor (2, lv));
+            const float drive = jlimit (0.0f, 24.0f, hand[2] + lfo.amountFor (3, lv) * 24.0f);
+            const float mix = jlimit (0.0f, 1.0f, hand[3] + lfo.amountFor (4, lv));
             mixes.push_back (mix);
 
             const int osStart = start * factor, osLen = len * factor;
@@ -133,9 +140,9 @@ public:
                     for (int k = osStart + i; k < osStart + end; ++k)
                     {
                         float x = d[k];
-                        if (sDrive > 0.05f) x = f.drive.run (x * dg) * comp * 1.2f;   // anti-aliased saturation
+                        if (sDrive > 0.001f) x += (f.drive.run (x * dg) * comp * 1.2f - x) * jmin (1.0f, sDrive);   // anti-aliased saturation, faded in over the first dB
                         else f.drive.follow (x);
-                        d[k] = f.process (x, type, mode, slope, g, sRes, diode, hpCoeff);
+                        d[k] = f.process (x, type, mode, slope, g, sRes, diode, hpCoeff, slow);
                     }
                 }
             }
@@ -168,6 +175,8 @@ private:
     int dryPos = 0;
     std::array<Filters::Channel, 2> ch;
     Filters::DiodeCoeffs diode;
+    std::array<float, 4> hand {};
+    bool gliding = false;
     float sFreq = 10.0f, sRes = 0.3f, sDrive = 0.0f, sMix = 1.0f;
     std::vector<float> mixPerChunk, mixCurve;
 };

@@ -86,7 +86,7 @@ public:
     static int widthOf (const Ctl& c) { return c.kind == Ctl::combo ? comboW : cellW; }
 
     explicit ModuleEditor (ModuleProcessor& p)
-        : AudioProcessorEditor (p), proc (p), look (p.accent), content (*this)
+        : AudioProcessorEditor (p), proc (p), themed (loadTheme (p.accent)), look (p.accent), content (*this)
     {
         setLookAndFeel (&look);
         sections = p.uiSections();
@@ -130,6 +130,14 @@ public:
         }
         content.lfoArea = { pad + 6, headerH + ((int) sections.size() - 1) * rowH + 34, 62, 42 };
 
+        themeBtn.setTooltip ("Skins and colours, shared with your other plugins");
+        themeBtn.onClick = [this] { theme.setVisible (! theme.isVisible()); theme.toFront (false); };
+        themeBtn.setBounds (baseW - pad - 64, 10, 64, 24);
+        content.addAndMakeVisible (themeBtn);
+        theme.setTopLeftPosition (baseW - theme.panelW - pad, headerH + 2);
+        theme.onChange = [this] { themeChanged(); };
+        content.addChildComponent (theme);
+
         // read the saved size first: setting the limits would overwrite it
         const int saved = proc.editorWidth;
         setResizable (true, true);
@@ -155,6 +163,42 @@ public:
     }
 
 private:
+    static bool loadTheme (juce::Colour own)
+    {
+        auto& l = ith::localSkin();
+        if (! l.used)
+        {
+            l.used = true;
+            ith::ownAccent() = own;
+            l.def = { "Grid", 0.85f, 0xffffb84d, 0, 0xffffb84d, 0, 0.35f };
+            l.file = ith::folder().getChildFile ("PlugRackTheme.json");      // PlugRack's own file
+        }
+        ith::ensureLoaded();
+        pollTheme();
+        Pal::apply();
+        return true;
+    }
+
+    // a skin picked in another plugin, or Grid picked in PlugRack (that one only touches PlugRack's file)
+    static bool pollTheme()
+    {
+        static juce::Time gridTime;
+        const auto t = ith::localSkin().file.getLastModificationTime();
+        const bool grid = t != gridTime;
+        gridTime = t;
+        if (ith::poll()) return true;
+        if (grid) ith::load();
+        return grid;
+    }
+
+    void themeChanged()
+    {
+        Pal::apply();
+        look.refreshColours();
+        sendLookAndFeelChange();
+        repaint();
+    }
+
     struct Cell : public juce::Component
     {
         Cell (ModuleEditor& e, Ctl c) : ctl (c), param (e.proc.apvts.getParameter (c.id))
@@ -190,7 +234,7 @@ private:
         {
             g.setColour (Pal::dim);
             g.setFont (uiFont (10.5f, true));
-            g.drawText (ctl.label.toUpperCase(), getLocalBounds().removeFromTop (14), juce::Justification::centred);
+            g.drawText (Pal::simple() ? ctl.label : ctl.label.toUpperCase(), getLocalBounds().removeFromTop (14), juce::Justification::centred);
             if (ctl.kind != Ctl::combo)
             {
                 g.setColour (slider.isMouseOverOrDragging() ? Pal::text : Pal::dim);
@@ -212,32 +256,33 @@ private:
         void paint (juce::Graphics& g) override
         {
             auto& p = ed.proc;
+            const auto accent = ed.look.accent;
             g.fillAll (Pal::bg);
             g.setColour (Pal::bar);
             g.fillRect (0, 0, getWidth(), ModuleEditor::headerH);
-            g.setColour (p.accent);
+            g.setColour (accent);
             g.fillRect (0, ModuleEditor::headerH - 2, getWidth(), 2);
             g.setFont (uiFont (19.0f, true));
             g.drawText (p.moduleName, ModuleEditor::pad, 0, 260, ModuleEditor::headerH - 2, juce::Justification::centredLeft);
             g.setColour (Pal::dim);
             g.setFont (uiFont (11.5f));
-            g.drawText (p.subtitle(), getWidth() / 2 - 40, 0, getWidth() / 2 + 40 - ModuleEditor::pad, ModuleEditor::headerH - 2,
+            g.drawText (p.subtitle(), getWidth() / 2 - 40, 0, getWidth() / 2 - 36 - ModuleEditor::pad, ModuleEditor::headerH - 2,
                         juce::Justification::centredRight);
 
             for (auto& r : rows)
             {
                 g.setColour (Pal::panel);
                 g.fillRoundedRectangle (r.area.toFloat(), 6.0f);
-                g.setColour (Pal::edge);
+                g.setColour (Pal::simple() ? accent.withAlpha (0.35f) : Pal::edge);
                 g.drawRoundedRectangle (r.area.toFloat().reduced (0.5f), 6.0f, 1.0f);
-                g.setColour (p.accent);
+                g.setColour (accent);
                 g.setFont (uiFont (11.5f, true));
-                g.drawText (r.title.toUpperCase(), r.area.getX() + 10, r.area.getY() + 8, 60, 16, juce::Justification::centredLeft);
+                g.drawText ((Pal::simple() ? r.title : r.title.toUpperCase()), r.area.getX() + 10, r.area.getY() + 8, 60, 16, juce::Justification::centredLeft);
             }
 
             // LFO preview: the wave with a moving dot
             auto a = lfoArea.toFloat();
-            g.setColour (juce::Colour (0xff1e1e22));
+            g.setColour (Pal::well);
             g.fillRoundedRectangle (a, 4.0f);
             juce::Path wave;
             for (int i = 0; i <= 40; ++i)
@@ -251,7 +296,7 @@ private:
             g.strokePath (wave, juce::PathStrokeType (1.4f));
             const float ph = p.lfo.displayPhase();
             const float v = p.lfo.lastValue;
-            g.setColour (p.accent);
+            g.setColour (accent);
             g.fillEllipse (a.getX() + 3 + ph * (a.getWidth() - 6) - 3.0f, a.getCentreY() - v * (a.getHeight() * 0.5f - 5) - 3.0f, 6.0f, 6.0f);
         }
         float shapeAt (float ph) const
@@ -277,6 +322,7 @@ private:
 
     void timerCallback() override
     {
+        if (++pollTicks >= 30) { pollTicks = 0; if (! theme.isVisible() && pollTheme()) themeChanged(); }
         const bool synced = proc.param ("lfoMode") < 0.5f;
         if (rateCell != nullptr) rateCell->setVisible (! synced);
         if (divCell != nullptr) divCell->setVisible (synced);
@@ -284,8 +330,13 @@ private:
     }
 
     ModuleProcessor& proc;
+    const bool themed;            // loads the skin before anything is drawn
     ModuleLook look;
     Content content;
+    juce::TextButton themeBtn { "Theme" };
+    ThemePanel theme { true };
+    juce::TooltipWindow tips { this, 700 };
+    int pollTicks = 0;
     std::vector<Section> sections;
     Cell* rateCell = nullptr;
     Cell* divCell = nullptr;
